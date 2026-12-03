@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>ShaxaGram</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:#fff;font-family:Arial,sans-serif}
+header{height:65px;background:#172338;display:flex;align-items:center;padding:0 20px;gap:12px;border-bottom:1px solid #26364e}
+.logo{font-size:25px;font-weight:bold;color:#56aaff}
+.logo span{color:white}
+main{max-width:430px;margin:45px auto;padding:20px}
+.panel{background:#172338;border:1px solid #26364e;border-radius:20px;padding:25px;box-shadow:0 15px 40px #0004}
+h2{margin:0 0 8px;font-size:25px}
+.sub{color:#91a2bb;font-size:14px;line-height:1.5;margin-bottom:25px}
+input{width:100%;padding:15px;margin:8px 0;background:#101827;border:1px solid #344761;border-radius:12px;color:white;font-size:15px;outline:none}
+input:focus{border-color:#399cff}
+button{width:100%;padding:15px;border:0;border-radius:12px;background:linear-gradient(120deg,#2589ed,#5369ed);color:white;font-size:16px;font-weight:bold;margin-top:12px;cursor:pointer}
+button:active{transform:scale(.98)}
+.switch{text-align:center;color:#9eafc5;margin-top:20px;font-size:14px}
+.switch a{color:#59aaff;text-decoration:none;cursor:pointer}
+#message{font-size:13px;color:#ff8e8e;margin-top:12px;min-height:18px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">Shaxa<span>Gram</span></div>
+</header>
+
+<main>
+<section class="panel" id="register">
+<h2>ShaxaGram'ga xush kelibsiz!</h2>
+<div class="sub">Do‘stlaringiz bilan bog‘laning va suhbatni boshlang.</div>
+<input id="regName" placeholder="Ismingiz">
+<input id="regUsername" placeholder="Username (masalan, shaxzod)">
+<input id="regPhone" type="tel" placeholder="Telefon: +998901234567">
+<input id="regPassword" type="password" placeholder="Parol (kamida 8 belgi)">
+<button onclick="register()">Akkaunt yaratish</button>
+<div class="switch">Akkauntingiz bormi? <a onclick="showLogin()">Kirish</a></div>
+</section>
+
+<section class="panel hidden" id="login">
+<h2>Qaytganingizdan xursandmiz!</h2>
+<div class="sub">Akkauntingizga kiring.</div>
+<input id="loginPhone" type="tel" placeholder="Telefon raqami">
+<input id="loginPassword" type="password" placeholder="Parol">
+<button onclick="login()">Kirish</button>
+<div class="switch">Akkauntingiz yo‘qmi? <a onclick="showRegister()">Ro‘yxatdan o‘tish</a></div>
+</section>
+
+<section class="panel hidden" id="home">
+<h2>Salom, <span id="myName"></span>!</h2>
+<div class="sub">ShaxaGram hisobingizga muvaffaqiyatli kirdingiz.</div>
+<input id="searchPhone" type="tel" placeholder="Do‘stingiz raqami: +998...">
+<button onclick="searchFriend()">Do‘stni qidirish</button>
+<div id="friendResult"></div>
+<button onclick="logout()" style="background:#293951">Chiqish</button>
+</section>
+<div id="message"></div>
+</main>
+
+<script>
+let token = localStorage.getItem("shaxagram_token");
+let currentUser = null;
+
+function show(id){
+["register","login","home"].forEach(x=>document.getElementById(x).classList.add("hidden"));
+document.getElementById(id).classList.remove("hidden");
+document.getElementById("message").textContent="";
+}
+function showLogin(){show("login")}
+function showRegister(){show("register")}
+function error(t){document.getElementById("message").textContent=t}
+
+async function api(url, options={}){
+const res=await fetch(url,{
+...options,
+headers:{
+"Content-Type":"application/json",
+...(token?{"Authorization":"Bearer "+token}:{}),
+...(options.headers||{})
+}
+});
+const data=await res.json();
+if(!res.ok)throw new Error(data.error||"Xatolik");
+return data;
+}
+
+async function register(){
+try{
+const data=await api("/api/register",{method:"POST",body:JSON.stringify({
+name:document.getElementById("regName").value,
+username:document.getElementById("regUsername").value,
+phone:document.getElementById("regPhone").value,
+password:document.getElementById("regPassword").value
+})});
+token=data.token;
+localStorage.setItem("shaxagram_token",token);
+await loadMe();
+}catch(e){error(e.message)}
+}
+
+async function login(){
+try{
+const data=await api("/api/login",{method:"POST",body:JSON.stringify({
+phone:document.getElementById("loginPhone").value,
+password:document.getElementById("loginPassword").value
+})});
+token=data.token;
+localStorage.setItem("shaxagram_token",token);
+await loadMe();
+}catch(e){error(e.message)}
+}
+
+async function loadMe(){
+try{
+currentUser=await api("/api/me");
+document.getElementById("myName").textContent=currentUser.name;
+show("home");
+}catch(e){
+logout();
+}
+}
+
+async function searchFriend(){
+try{
+const phone=document.getElementById("searchPhone").value;
+const friend=await api("/api/search?phone="+encodeURIComponent(phone));
+document.getElementById("friendResult").innerHTML=friend?
+`<div style="padding:15px;margin-top:15px;background:#101827;border-radius:12px">
+<b>${escapeHTML(friend.name)}</b><br>
+<span style="color:#8fa5c0">@${escapeHTML(friend.username)}</span>
+</div>`:"<p style='color:#ffaaaa'>Foydalanuvchi topilmadi</p>";
+}catch(e){error(e.message)}
+}
+
+function escapeHTML(s){
+return String(s).replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
+
+function logout(){
+token=null;
+currentUser=null;
+localStorage.removeItem("shaxagram_token");
+show("register");
+}
+
+if(token)loadMe();else show("register");
+</script>
+</body>
+</html>
